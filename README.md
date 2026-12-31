@@ -38,13 +38,6 @@ Click a role on the sign-in screen, or use an email. The password for every acco
 
 Access can be changed in Settings, Users and access.
 
-## Before a pitch
-
-- Open **Demo environment** at the bottom of the sidebar for six patient stories and the **Reset demo data** button.
-- Sample data is built around the current day, so today's schedule is always full. An untouched demo refreshes itself daily. If you have made changes, the app offers to move the dates forward and keeps your edits.
-- Today's visit statuses are fixed sample data and do not follow the clock.
-
-A good walkthrough: dashboard, check in a patient, open the root canal patient, update a tooth, write a prescription for amoxicillin (the allergy warning appears), create an invoice, take a UPI payment, download the PDF, finish on Reports.
 
 ## What works
 
