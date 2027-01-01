@@ -67,7 +67,7 @@ const STATUS_TONE: Record<string, Tone> = {
   Paid: "green", "Partially Paid": "amber", Unpaid: "red", New: "blue", Active: "green", Inactive: "grey", "On leave": "amber",
   Proposed: "blue", "Awaiting patient approval": "violet", Approved: "teal", Pending: "amber", Contacted: "blue",
   Low: "grey", Medium: "blue", High: "amber", Urgent: "red", "In stock": "green", "Low stock": "amber", "Out of stock": "red", "Expiring soon": "amber", Expired: "red",
-  Planned: "blue",
+  Planned: "blue", "Waiting for clinic": "amber", Replied: "teal", Declined: "red", Withdrawn: "grey", Closed: "grey",
 };
 export const StatusBadge = ({ status, className }: { status: string; className?: string }) => <Badge dot tone={STATUS_TONE[status] ?? "grey"} className={className}>{status}</Badge>;
 

@@ -1,7 +1,7 @@
 export type ISODate = string; // YYYY-MM-DD
 export type Role = "Administrator" | "Receptionist" | "Dentist";
 export type ModuleKey =
-  | "dashboard" | "patients" | "appointments" | "dental-chart" | "treatments" | "treatment-plans"
+  | "dashboard" | "patients" | "appointments" | "requests" | "dental-chart" | "treatments" | "treatment-plans"
   | "prescriptions" | "billing" | "follow-ups" | "inventory" | "staff" | "reports" | "settings";
 
 export type Gender = "Male" | "Female" | "Other";
@@ -182,6 +182,31 @@ export interface FollowUp {
   notes: { date: ISODate; by: string; text: string }[];
 }
 
+/** Sent from the patient website. `New` means it is the clinic's turn to act. */
+export type RequestStatus = "New" | "Replied" | "Confirmed" | "Declined" | "Withdrawn" | "Closed";
+export interface PatientRequest {
+  id: string;
+  kind: "Appointment" | "Message";
+  /** Missing until reception links or registers the sender. */
+  patientId?: string;
+  name: string;
+  phone: string;
+  email?: string;
+  treatmentId?: string;
+  /** Missing when the patient has no preference. */
+  dentistId?: string;
+  date?: ISODate;
+  time?: string;
+  subject: string;
+  text: string;
+  createdOn: ISODate;
+  createdAt: string; // HH:mm
+  status: RequestStatus;
+  appointmentId?: string;
+  replies: { from: "clinic" | "patient"; by: string; date: ISODate; time: string; text: string }[];
+  sample?: boolean;
+}
+
 export interface ReminderTemplate { id: string; name: string; body: string }
 
 export interface InventoryItem {
@@ -219,6 +244,7 @@ export interface DB {
   invoices: Invoice[];
   prescriptions: Prescription[];
   followUps: FollowUp[];
+  requests: PatientRequest[];
   templates: ReminderTemplate[];
   inventory: InventoryItem[];
   stockMoves: StockMove[];

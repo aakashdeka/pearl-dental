@@ -30,7 +30,7 @@ function Inner({ b }: { b: NonNullable<ReturnType<typeof useUI.getState>["bookin
   const { control, register, handleSubmit, watch, setValue, setError, formState: { errors } } = useZodForm(schema, {
     patientId: b.patientId ?? edit?.patientId ?? "", dentistId: firstDentist, treatmentId: b.treatmentId ?? edit?.treatmentId ?? "",
     date: b.date ?? (edit && edit.date >= today() ? edit.date : nextFreeDate(db, firstDentist, db.settings.defaultDuration)),
-    time: b.time ?? (edit && edit.date >= today() ? edit.time : ""), duration: edit?.duration ?? db.treatments.find((t) => t.id === b.treatmentId)?.duration ?? db.settings.defaultDuration, notes: edit?.notes ?? "",
+    time: b.time ?? (edit && edit.date >= today() ? edit.time : ""), duration: edit?.duration ?? db.treatments.find((t) => t.id === b.treatmentId)?.duration ?? db.settings.defaultDuration, notes: edit?.notes ?? b.notes ?? "",
   });
   const [patientId, dentistId, date, time, duration] = watch(["patientId", "dentistId", "date", "time", "duration"]);
   const q = { dentistId, date, duration, patientId, excludeId: edit?.id };
@@ -46,7 +46,8 @@ function Inner({ b }: { b: NonNullable<ReturnType<typeof useUI.getState>["bookin
     const when = `${fmtLong(v.date)} at ${fmtTime(v.time)}`;
     if (edit) { actions.reschedule(edit.id, v); toast.success("Appointment updated", { description: `${name}, ${when}`, action: { label: "Message", onClick: () => openUI({ message: { patientId: v.patientId, templateId: "M3" } }) } }); }
     else {
-      const id = actions.addAppointment({ ...v, planId: b.planId });
+      const id = actions.addAppointment({ ...v, planId: b.planId, ...(b.requestId && { status: "Confirmed" as const }) });
+      if (b.requestId) actions.patch("requests", b.requestId, { status: "Confirmed", appointmentId: id, patientId: v.patientId });
       if (b.planId) {
         const plan = fresh.plans.find((p) => p.id === b.planId);
         if (plan) actions.patch("plans", plan.id, { visits: plan.visits.map((x) => (x.id === b.visitId ? { ...x, appointmentId: id, date: v.date } : x)) });
@@ -60,7 +61,7 @@ function Inner({ b }: { b: NonNullable<ReturnType<typeof useUI.getState>["bookin
     <Dialog open onClose={close} title={edit ? "Reschedule appointment" : "Book appointment"} className="sm:max-w-2xl"
       footer={<><Button variant="outline" onClick={close}>Cancel</Button><Button onClick={submit}>{edit ? "Save changes" : "Book appointment"}</Button></>}>
       <form onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
-        <Controller control={control} name="patientId" render={({ field }) => <Field label="Patient" required error={errors.patientId?.message} className="sm:col-span-2"><PatientPicker value={field.value} onChange={field.onChange} disabled={!!edit} /></Field>} />
+        <Controller control={control} name="patientId" render={({ field }) => <Field label="Patient" required error={errors.patientId?.message} className="sm:col-span-2"><PatientPicker value={field.value} onChange={field.onChange} disabled={!!edit || !!b.requestId} /></Field>} />
         <Field label="Treatment" required error={errors.treatmentId?.message}>
           <Select {...register("treatmentId", { onChange: (e) => { const t = db.treatments.find((x) => x.id === e.target.value); if (t) { setValue("duration", t.duration); if (!b.dentistId && !edit) { const d = dentists.find((s) => s.specialisation === t.specialisation && s.status === "Active"); if (d && d.id !== dentistId) { setValue("dentistId", d.id); if (dayClosed(db, d.id, date)) setValue("date", nextFreeDate(db, d.id, t.duration)); } } } } })}>
             <option value="">Select a treatment</option>{db.treatments.filter((t) => t.active || t.id === edit?.treatmentId).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}

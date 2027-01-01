@@ -1,9 +1,9 @@
-import { BarChart3, Boxes, CalendarDays, CalendarHeart, ClipboardList, LayoutDashboard, Pill, ReceiptIndianRupee, Settings, Smile, Stethoscope, UserRoundCog, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Inbox, CalendarDays, CalendarHeart, ClipboardList, LayoutDashboard, Pill, ReceiptIndianRupee, Settings, Smile, Stethoscope, UserRoundCog, Users, type LucideIcon } from "lucide-react";
 import type { ModuleKey } from "./types";
 export const NAV: { group: string; items: { key: ModuleKey; label: string; icon: LucideIcon }[] }[] = [
   { group: "Front desk", items: [
     { key: "dashboard", label: "Dashboard", icon: LayoutDashboard }, { key: "patients", label: "Patients", icon: Users },
-    { key: "appointments", label: "Appointments", icon: CalendarDays }, { key: "follow-ups", label: "Follow-ups", icon: CalendarHeart }] },
+    { key: "appointments", label: "Appointments", icon: CalendarDays }, { key: "requests", label: "Patient Requests", icon: Inbox }, { key: "follow-ups", label: "Follow-ups", icon: CalendarHeart }] },
   { group: "Clinical", items: [
     { key: "dental-chart", label: "Dental Chart", icon: Smile }, { key: "treatments", label: "Treatments", icon: Stethoscope },
     { key: "treatment-plans", label: "Treatment Plans", icon: ClipboardList }, { key: "prescriptions", label: "Prescriptions", icon: Pill }] },

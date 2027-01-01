@@ -1,11 +1,11 @@
 "use client";
 import { create } from "zustand";
 import { toast } from "sonner";
-import { today } from "./date";
-import { createSeed, DB_VERSION, shiftDates } from "./seed";
+import { nowTime, today } from "./date";
+import { createSeed, DB_VERSION, DEFAULT_PERMISSIONS, shiftDates } from "./seed";
 import { totals, toothName } from "./domain";
 import type {
-  Appointment, AppointmentStatus, DB, FollowUp, Invoice, ModuleKey, Patient, Payment, StockMove, ToothCondition, ToothEntry, TreatmentRecord, User,
+  Appointment, AppointmentStatus, DB, FollowUp, Invoice, ModuleKey, Patient, PatientRequest, Payment, StockMove, ToothCondition, ToothEntry, TreatmentRecord, User,
 } from "./types";
 import { uid } from "./utils";
 
@@ -16,11 +16,12 @@ import { uid } from "./utils";
  */
 const KEY = "pearl-dental-db";
 const SESSION = "pearl-dental-session";
+const PATIENT = "pearl-dental-patient";
 const PREFS = "pearl-dental-prefs";
 
-interface State { ready: boolean; db: DB; userId: string | null; collapsed: boolean }
+interface State { ready: boolean; db: DB; userId: string | null; patientId: string | null; collapsed: boolean }
 const EMPTY = { version: 0 } as unknown as DB;
-export const useStore = create<State>(() => ({ ready: false, db: EMPTY, userId: null, collapsed: false }));
+export const useStore = create<State>(() => ({ ready: false, db: EMPTY, userId: null, patientId: null, collapsed: false }));
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let quotaWarned = false;
@@ -35,10 +36,17 @@ function flush() {
     quotaWarned = true;
   }
 }
+/** Version 1 had no patient website. Edited demos are upgraded in place; untouched ones re-seed with sample requests. */
+function upgrade(db: DB): DB | null {
+  if (!db.dirty) return null;
+  const p = db.settings.permissions;
+  const add = (role: keyof typeof p) => (DEFAULT_PERMISSIONS[role].includes("requests") && !p[role].includes("requests") ? [...p[role], "requests" as const] : p[role]);
+  return { ...db, version: 2, requests: [], settings: { ...db.settings, permissions: { Administrator: add("Administrator"), Receptionist: add("Receptionist"), Dentist: add("Dentist") } } };
+}
 const read = (): DB | null => {
   try {
     const db = JSON.parse(localStorage.getItem(KEY) ?? "null") as DB | null;
-    return db && db.version === DB_VERSION ? db : null;
+    return db?.version === 1 ? upgrade(db) : db?.version === DB_VERSION ? db : null;
   } catch { return null; }
 };
 
@@ -46,10 +54,10 @@ export function hydrate() {
   if (useStore.getState().ready) return;
   let db = read();
   if (!db || (!db.dirty && db.seededOn !== today())) db = createSeed();
-  let userId: string | null = null, collapsed = false;
-  try { userId = localStorage.getItem(SESSION); collapsed = localStorage.getItem(PREFS) === "collapsed"; } catch { /* storage blocked */ }
+  let userId: string | null = null, patientId: string | null = null, collapsed = false;
+  try { userId = localStorage.getItem(SESSION); patientId = localStorage.getItem(PATIENT); collapsed = localStorage.getItem(PREFS) === "collapsed"; } catch { /* storage blocked */ }
   if (!db.users.some((u) => u.id === userId && u.active)) userId = null;
-  useStore.setState({ db, userId, collapsed, ready: true });
+  useStore.setState({ db, userId, patientId, collapsed, ready: true });
   flush();
   window.addEventListener("pagehide", () => { if (timer) flush(); });
   // Keep a second tab (say, reception and dentist side by side) in step.
@@ -65,6 +73,8 @@ export function mutate(fn: (db: DB) => Partial<DB>) {
 
 export const useDB = () => useStore((s) => s.db);
 export const useUser = (): User | undefined => useStore((s) => s.db.users?.find((u) => u.id === s.userId));
+/** The person signed in to the patient website. Separate from the staff session, so both can be open side by side. */
+export const usePatient = (): Patient | undefined => useStore((s) => s.db.patients?.find((p) => p.id === s.patientId));
 export function useCan() {
   const user = useUser();
   const perms = useStore((s) => s.db.settings?.permissions);
@@ -77,7 +87,7 @@ const nextNumber = (ids: string[], prefix: string) =>
 export const nextPatientId = (db: DB) => `PDC-${Math.max(1001, nextNumber(db.patients.map((p) => p.id), "PDC-"))}`;
 export const nextInvoiceId = (db: DB) => `${db.settings.invoicePrefix}${String(nextNumber(db.invoices.map((i) => i.id), db.settings.invoicePrefix)).padStart(4, "0")}`;
 
-type Listed = "patients" | "staff" | "users" | "treatments" | "appointments" | "records" | "plans" | "invoices" | "prescriptions" | "followUps" | "templates" | "inventory" | "documents";
+type Listed = "patients" | "staff" | "users" | "treatments" | "appointments" | "records" | "plans" | "invoices" | "prescriptions" | "followUps" | "requests" | "templates" | "inventory" | "documents";
 type Row<K extends Listed> = DB[K][number];
 
 export const actions = {
@@ -90,6 +100,8 @@ export const actions = {
   },
   signInAs(userId: string) { try { localStorage.setItem(SESSION, userId); } catch { /* session lasts until refresh */ } useStore.setState({ userId }); },
   logout() { try { localStorage.removeItem(SESSION); } catch { /* nothing stored */ } useStore.setState({ userId: null }); },
+  patientSignIn(patientId: string) { try { localStorage.setItem(PATIENT, patientId); } catch { /* session lasts until refresh */ } useStore.setState({ patientId }); },
+  patientSignOut() { try { localStorage.removeItem(PATIENT); } catch { /* nothing stored */ } useStore.setState({ patientId: null }); },
   toggleSidebar() {
     const collapsed = !useStore.getState().collapsed;
     try { localStorage.setItem(PREFS, collapsed ? "collapsed" : "open"); } catch { /* preference only */ }
@@ -171,6 +183,19 @@ export const actions = {
     if (!f) return;
     actions.patch("followUps", id, { status: status ?? f.status, notes: text ? [...f.notes, { date: today(), by: me(), text }] : f.notes });
   },
+  /** From the patient website. Nothing is booked until the clinic confirms. */
+  addRequest(r: Omit<PatientRequest, "id" | "createdOn" | "createdAt" | "status" | "replies">): string {
+    const id = `REQ-${String(nextNumber(useStore.getState().db.requests.map((x) => x.id), "REQ-")).padStart(4, "0")}`;
+    actions.save("requests", { ...r, id, createdOn: today(), createdAt: nowTime(), status: "New", replies: [] });
+    return id;
+  },
+  /** A patient's reply puts the conversation back in the clinic's queue. */
+  replyRequest(id: string, from: "clinic" | "patient", text: string, status: PatientRequest["status"] = from === "clinic" ? "Replied" : "New") {
+    const r = useStore.getState().db.requests.find((x) => x.id === id);
+    if (!r) return;
+    const reply = { from, by: from === "clinic" ? me() : r.name, date: today(), time: nowTime(), text };
+    actions.patch("requests", id, { status, replies: text ? [...r.replies, reply] : r.replies });
+  },
   moveStock(itemId: string, type: StockMove["type"], qty: number, note?: string): string | null {
     const item = useStore.getState().db.inventory.find((i) => i.id === itemId);
     if (!item) return "Item not found";
@@ -188,7 +213,7 @@ export const actions = {
 
 /* ---------- Dialogs that any screen can open ---------- */
 export interface UIState {
-  booking: null | { patientId?: string; dentistId?: string; date?: string; time?: string; treatmentId?: string; editId?: string; planId?: string; visitId?: string; followUpId?: string };
+  booking: null | { patientId?: string; dentistId?: string; date?: string; time?: string; treatmentId?: string; editId?: string; planId?: string; visitId?: string; followUpId?: string; requestId?: string; notes?: string };
   record: null | { patientId?: string; appointmentId?: string };
   payment: null | { invoiceId: string };
   message: null | { patientId: string; templateId?: string };

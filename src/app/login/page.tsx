@@ -1,5 +1,6 @@
 "use client";
 import { ArrowRight, Eye, EyeOff, Headset, ShieldCheck, Stethoscope } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { z } from "zod";
@@ -59,6 +60,7 @@ export default function Login() {
             {error && <p role="alert" className="rounded-lg bg-bad-soft px-3 py-2 text-[13px] text-bad">{error}</p>}
             <Button type="submit" className="w-full" disabled={!ready}>Sign in</Button>
           </form>
+          <p className="mt-6 border-t pt-5 text-[13px] text-muted">This page is for clinic staff. Patients can <Link href="/clinic" className="font-medium text-teal-700 hover:underline">visit the patient website</Link>.</p>
         </div>
       </div>
     </main>

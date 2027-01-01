@@ -1,19 +1,20 @@
 import { addDays, ageOn, fromMin, today, toMin, weekday, diffDays } from "./date";
+import { getSlots } from "./domain";
 import type {
-  Appointment, AppointmentStatus, DB, FollowUp, Gender, Invoice, ISODate, ModuleKey, Patient, PaymentMethod, Prescription, Role,
+  Appointment, AppointmentStatus, DB, FollowUp, Gender, Invoice, ISODate, ModuleKey, Patient, PatientRequest, PaymentMethod, Prescription, Role,
   Settings, Staff, ToothCondition, ToothEntry, Treatment, TreatmentPlan, TreatmentRecord, User,
 } from "./types";
 
 /** Everything here is fictional. A fixed random seed keeps the demo identical on every machine. */
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const ALL_MODULES: ModuleKey[] = [
-  "dashboard", "patients", "appointments", "dental-chart", "treatments", "treatment-plans", "prescriptions",
+  "dashboard", "patients", "appointments", "requests", "dental-chart", "treatments", "treatment-plans", "prescriptions",
   "billing", "follow-ups", "inventory", "staff", "reports", "settings",
 ];
 export const DEFAULT_PERMISSIONS: Record<Role, ModuleKey[]> = {
   Administrator: ALL_MODULES,
-  Receptionist: ["dashboard", "patients", "appointments", "treatments", "billing", "follow-ups", "inventory"],
+  Receptionist: ["dashboard", "patients", "appointments", "requests", "treatments", "billing", "follow-ups", "inventory"],
   Dentist: ["dashboard", "patients", "appointments", "dental-chart", "treatments", "treatment-plans", "prescriptions", "follow-ups"],
 };
 
@@ -476,9 +477,9 @@ export function createSeed(now: ISODate = today()): DB {
     { id: "M7", name: "Treatment plan discussion", body: "Hello {patient}, your treatment plan at {clinic} is ready to discuss. Call {phone} and we will find a time to go through the options and costs with you." },
   ];
 
-  return {
+  const db: DB = {
     version: DB_VERSION, seededOn: now, dirty: false, patients, staff, users, treatments: TREATMENTS, appointments, teeth, records, plans, invoices,
-    prescriptions, followUps, templates, inventory, stockMoves, documents, settings: defaultSettings(), readNotifications: [],
+    prescriptions, followUps, requests: [], templates, inventory, stockMoves, documents, settings: defaultSettings(), readNotifications: [],
     scenarios: [
       { label: "New patient, first visit", hint: "Registered today and checked in", patientId: key.new },
       { label: "Root canal follow-up", hint: "Second sitting in progress today", patientId: key.rct },
@@ -488,6 +489,31 @@ export function createSeed(now: ISODate = today()): DB {
       { label: "Routine check-up due", hint: "Last seen seven months ago", patientId: key.routine },
     ],
   };
+
+  /* Requests from the patient website. Preferred times are taken from slots that are really free. */
+  const slot = (dentistId: string, from: number, hour: string) => {
+    for (let i = from; i < from + 7; i++) {
+      const date = addDays(now, i), free = getSlots(db, { dentistId, date, duration: 30 }).filter((s) => !s.reason);
+      const s = free.find((x) => x.time >= hour) ?? free[0];
+      if (s) return { date, time: s.time };
+    }
+    return { date: addDays(now, from), time: hour };
+  };
+  const Q = (n: number, who: string | { name: string; phone: string }, d: number, createdAt: string, rest: Pick<PatientRequest, "kind" | "subject" | "text"> & Partial<PatientRequest>): PatientRequest => {
+    const p = typeof who === "string" ? patients.find((x) => x.id === key[who])! : undefined, c = p ?? (who as { name: string; phone: string });
+    return { id: `REQ-${String(n).padStart(4, "0")}`, patientId: p?.id, name: c.name, phone: c.phone, createdOn: addDays(now, -d), createdAt, status: "New", replies: [], sample: true, ...rest };
+  };
+  const booked = appointments.filter((a) => a.patientId === key.approved && a.date > now && ["Scheduled", "Confirmed"].includes(a.status))[0];
+  db.requests = [
+    ...(booked ? [Q(1, "approved", 4, "11:20", { kind: "Appointment", subject: "Appointment request", text: "I would like to start the treatment we discussed.", treatmentId: booked.treatmentId, dentistId: booked.dentistId, date: booked.date, time: booked.time, status: "Confirmed", appointmentId: booked.id })] : []),
+    Q(2, "rct", 3, "18:05", { kind: "Message", subject: "Question about treatment", text: "Is it normal for the tooth to feel a little tender when I chew?", status: "Replied",
+      replies: [{ from: "clinic", by: "Sneha Vasudevan", date: addDays(now, -2), time: "09:25", text: "Mild tenderness for a few days is common. Dr. Karthik will check it at your next sitting. If you have swelling or severe pain, please call us straight away." }] }),
+    Q(3, "aligner", 1, "16:40", { kind: "Message", subject: "Question about treatment", text: "The edge of my current aligner has cracked. Should I keep wearing it or move to the next set?" }),
+    Q(4, "routine", 1, "17:15", { kind: "Appointment", subject: "Appointment request", text: "Routine check-up. Mornings suit me best.", treatmentId: "T01", dentistId: ARJUN, ...slot(ARJUN, 2, "10:00") }),
+    Q(5, { name: "Kavya Srinivas", phone: phone() }, 1, "19:30", { kind: "Appointment", subject: "Appointment request", text: "First visit. I would like a cleaning.", treatmentId: "T02", ...slot(ARJUN, 2, "16:00") }),
+    Q(6, { name: "Arvind Menon", phone: phone() }, 1, "20:10", { kind: "Message", subject: "Prices and payment", text: "Can the cost of braces be paid in instalments?" }),
+  ];
+  return db;
 }
 
 /** Moves every operational date forward so an edited demo can be brought up to today. Birth dates stay put. */

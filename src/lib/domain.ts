@@ -1,6 +1,6 @@
 import { addDays, diffDays, fromMin, nowTime, today, toMin, weekday, WEEKDAYS, ageOn } from "./date";
 import type {
-  Appointment, AppointmentStatus, DB, Invoice, InvoiceItem, ISODate, InventoryItem, Patient, PaymentStatus, Settings,
+  Appointment, AppointmentStatus, DB, Invoice, InvoiceItem, ISODate, InventoryItem, Patient, PatientRequest, PaymentStatus, Settings,
   ToothCondition, ToothEntry,
 } from "./types";
 import { inr, sum } from "./utils";
@@ -82,6 +82,30 @@ export function nextFreeDate(db: DB, dentistId: string, duration: number, from =
     if (getSlots(db, { dentistId, date, duration }).some((s) => !s.reason)) return date;
   }
   return from;
+}
+
+/* ---------- Requests from the patient website ---------- */
+export const activeDentists = (db: DB) => db.staff.filter((s) => s.kind === "Dentist" && s.status === "Active");
+/** Free start times on a day. With no dentist chosen, looks at everyone who offers the treatment. */
+export function openTimes(db: DB, q: { date: ISODate; treatmentId?: string; dentistId?: string; patientId?: string }) {
+  const t = db.treatments.find((x) => x.id === q.treatmentId), duration = t?.duration ?? db.settings.defaultDuration;
+  const all = activeDentists(db), fit = all.filter((d) => d.specialisation === t?.specialisation);
+  const docs = q.dentistId ? all.filter((d) => d.id === q.dentistId) : fit.length ? fit : all;
+  const out = new Map<string, string>();
+  for (const d of docs) for (const s of getSlots(db, { dentistId: d.id, date: q.date, duration, patientId: q.patientId })) if (!s.reason && !out.has(s.time)) out.set(s.time, d.id);
+  return [...out].map(([time, dentistId]) => ({ time, dentistId })).sort((a, b) => a.time.localeCompare(b.time));
+}
+/** First day from `from` with any free time, or null if the next 60 days are full. */
+export function nextOpenDate(db: DB, q: Omit<Parameters<typeof openTimes>[1], "date">, from = today()) {
+  for (let i = 0; i < 60; i++) { const date = addDays(from, i); if (openTimes(db, { ...q, date }).length) return date; }
+  return null;
+}
+/** Fills the booking dialog from a request. The time is kept even if it has gone, so the dialog can explain the clash. */
+export function bookingFor(db: DB, r: PatientRequest, patientId = r.patientId) {
+  const free = r.date ? openTimes(db, { ...r, date: r.date, patientId }).find((s) => s.time === r.time) : undefined;
+  const t = db.treatments.find((x) => x.id === r.treatmentId);
+  const dentistId = r.dentistId ?? free?.dentistId ?? activeDentists(db).find((d) => d.specialisation === t?.specialisation)?.id;
+  return { patientId, dentistId, treatmentId: r.treatmentId, date: r.date && r.date >= today() ? r.date : undefined, time: r.date && r.date >= today() ? r.time : undefined, notes: r.text, requestId: r.id };
 }
 
 /* ---------- Patients ---------- */
@@ -206,11 +230,14 @@ export function activityFor(db: DB, p: Patient): Activity[] {
   return out.sort((a, b) => b.date.localeCompare(a.date) || rank.indexOf(a.kind) - rank.indexOf(b.kind));
 }
 
-export interface Notice { id: string; kind: "appointment" | "payment" | "inventory" | "followup"; title: string; detail: string; href: string }
-export function notifications(db: DB, allowed: (m: "appointments" | "billing" | "inventory" | "follow-ups") => boolean): Notice[] {
+export interface Notice { id: string; kind: "request" | "appointment" | "payment" | "inventory" | "followup"; title: string; detail: string; href: string }
+export function notifications(db: DB, allowed: (m: "requests" | "appointments" | "billing" | "inventory" | "follow-ups") => boolean): Notice[] {
   const t = today();
   const name = (id: string) => db.patients.find((p) => p.id === id)?.name ?? "Patient";
   const out: Notice[] = [];
+  if (allowed("requests"))
+    for (const r of db.requests.filter((x) => x.status === "New").reverse().slice(0, 5))
+      out.push({ id: `r:${r.id}:${r.replies.length}`, kind: "request", title: r.kind === "Appointment" ? `${r.name} asked for an appointment` : `Message from ${r.name}`, detail: r.kind === "Appointment" && r.date ? `Prefers ${r.date.split("-").reverse().join("/")} at ${r.time}` : r.subject, href: "/requests" });
   if (allowed("appointments"))
     for (const a of db.appointments.filter((x) => x.date === t && isOpen(x) && x.status !== "In progress").sort(byTime).slice(0, 5))
       out.push({ id: `a:${a.id}:${a.status}`, kind: "appointment", title: `${name(a.patientId)} at ${a.time}`, detail: `${a.status} today with ${db.staff.find((s) => s.id === a.dentistId)?.name ?? ""}`, href: `/appointments?date=${a.date}` });

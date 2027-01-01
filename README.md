@@ -33,11 +33,12 @@ Click a role on the sign-in screen, or use an email. The password for every acco
 | Role | Email | Access |
 | --- | --- | --- |
 | Clinic Administrator | admin@pearldental.example | Everything |
-| Receptionist | reception@pearldental.example | Patients, appointments, treatments, billing, follow-ups, inventory |
+| Receptionist | reception@pearldental.example | Patients, appointments, patient requests, treatments, billing, follow-ups, inventory |
 | Dentist | dentist@pearldental.example | Patients, appointments, dental chart, treatments, plans, prescriptions, follow-ups |
 
 Access can be changed in Settings, Users and access.
 
+**Patients** have their own website at `/clinic`, with a separate sign-in at `/clinic/login`. Pick a demo patient, or enter a registered mobile number and the code `123456`. No text message is sent.
 
 ## What works
 
@@ -45,6 +46,8 @@ Access can be changed in Settings, Users and access.
 - **Patients:** registration, editing, search, filters, sorting, 360° profile, activity timeline, printable summary
 - **Dental chart:** 32 permanent and 20 primary teeth, FDI numbering, seven conditions, surfaces, notes and history for each tooth
 - **Appointments:** day, week, month and list views, free slots, conflict detection, rescheduling, status flow
+- **Patient website:** clinic page with live free times, appointment requests with or without an account, contact form, and an account with visits, messages, bills and prescriptions
+- **Patient requests:** reception inbox to register, book, reply or decline; the result shows in the patient's account
 - **Treatments and plans:** editable price list, plans with several treatments, teeth and visits
 - **Billing:** invoices with discounts and a GST rate per line, part payments, balances, print and PDF
 - **Prescriptions:** allergy warnings for common drug groups, print and PDF
@@ -57,6 +60,7 @@ Access can be changed in Settings, Users and access.
 | --- | --- | --- |
 | Data | Saved in this browser only (localStorage) | Supabase or PostgreSQL; schema in `supabase/schema.sql` |
 | Sign-in and permissions | Checked in the browser, shared password. **Not secure** | Server-side authentication and row-level security |
+| Patient website | Requests reach the clinic only in the same browser. Sign-in uses a fixed code. **Not secure** | Shared database, one-time codes by SMS, access rules per patient |
 | WhatsApp | Opens a chat with the text filled in. Staff press send | WhatsApp Business API |
 | Payments | Recorded by hand. No money moves | Payment gateway or UPI integration |
 | GST | Sample rates for illustration, not tax advice | Rates confirmed by an accountant |

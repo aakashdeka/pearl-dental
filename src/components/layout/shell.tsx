@@ -1,6 +1,6 @@
 "use client";
 import { Dialog as D } from "radix-ui";
-import { Bell, CalendarPlus, ChevronRight, ClipboardPlus, FlaskConical, IndianRupee, Lock, LogOut, Menu as MenuIcon, PackageOpen, PanelLeftClose, PanelLeftOpen, Plus, ReceiptIndianRupee, RotateCcw, Search, UserPlus, CalendarClock, CalendarHeart, CheckCheck } from "lucide-react";
+import { Bell, CalendarPlus, ChevronRight, ClipboardPlus, FlaskConical, IndianRupee, Lock, LogOut, Menu as MenuIcon, PackageOpen, PanelLeftClose, PanelLeftOpen, Plus, ReceiptIndianRupee, RotateCcw, Search, UserPlus, CalendarClock, CalendarHeart, CheckCheck, ExternalLink, Inbox } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
@@ -19,7 +19,8 @@ import { cn, fmtPhone } from "@/lib/utils";
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const path = usePathname();
   const can = useCan();
-  const { settings } = useDB();
+  const { settings, requests } = useDB();
+  const waiting = requests.filter((r) => r.status === "New").length;
   return (
     <div className="flex h-full flex-col bg-navy-900 text-[#b9cdd6]">
       <Link href="/dashboard" onClick={onNavigate} className={cn("flex h-16 shrink-0 items-center gap-3 px-4", collapsed && "justify-center px-0")}>
@@ -40,6 +41,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
                     <Link href={`/${key}`} onClick={onNavigate} aria-current={on ? "page" : undefined} aria-label={collapsed ? label : undefined}
                       className={cn("flex h-9.5 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors", collapsed && "justify-center px-0", on ? "bg-teal-600 text-white" : "hover:bg-white/7 hover:text-white")}>
                       <Icon className="size-[18px] shrink-0" strokeWidth={1.8} />{!collapsed && label}
+                      {key === "requests" && waiting > 0 && !collapsed && <span className="ml-auto rounded-full bg-white/15 px-1.5 text-xs text-white tabular-nums" aria-label={`${waiting} waiting`}>{waiting}</span>}
                     </Link>
                   );
                   return <li key={key}>{collapsed ? <Tip label={label} side="right">{link}</Tip> : link}</li>;
@@ -66,6 +68,7 @@ function DemoGuide({ collapsed }: { collapsed: boolean }) {
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Demo guide" description="All patients, staff and transactions here are fictional. Changes are saved in this browser only."
         footer={<Button variant="dangerGhost" onClick={() => { setOpen(false); confirm({ title: "Reset demo data?", body: "Everything added or edited in this browser will be replaced with the original sample data. This cannot be undone.", action: "Reset demo", danger: true, onConfirm: () => { actions.resetDemo(); toast.success("Demo data restored"); router.push("/dashboard"); } }); }}><RotateCcw />Reset demo data</Button>}>
+        <Link href="/clinic" target="_blank" className="mb-5 flex items-center gap-3 rounded-xl border px-3.5 py-3 hover:bg-soft"><span className="min-w-0 flex-1"><span className="block text-sm font-medium text-ink">Patient website</span><span className="block text-[13px] text-muted">Send a request there in a second tab, then handle it in Patient Requests here</span></span><ExternalLink className="size-4 text-muted" /></Link>
         <p className="mb-3 text-sm font-medium text-ink">Six patient stories to walk through</p>
         <ul className="divide-y rounded-xl border">
           {db.scenarios.map((s) => {
@@ -136,7 +139,7 @@ function GlobalSearch() {
   );
 }
 
-const NOTICE_ICON = { appointment: CalendarClock, payment: IndianRupee, inventory: PackageOpen, followup: CalendarHeart };
+const NOTICE_ICON = { request: Inbox, appointment: CalendarClock, payment: IndianRupee, inventory: PackageOpen, followup: CalendarHeart };
 function Notifications() {
   const db = useDB();
   const can = useCan();

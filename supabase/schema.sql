@@ -116,6 +116,18 @@ create table follow_up_notes (
   id uuid primary key default gen_random_uuid(), follow_up_id uuid not null references follow_ups on delete cascade,
   body text not null, author uuid references app_users, created_at timestamptz not null default now()
 );
+-- Sent from the patient website. Patients may only read and add their own rows; only staff may set status or appointment_id.
+create table patient_requests (
+  id text primary key, kind text not null check (kind in ('Appointment', 'Message')), patient_id text references patients,
+  name text not null, phone text not null, email text, treatment_id uuid references treatments, dentist_id uuid references staff,
+  preferred_date date, preferred_time time, subject text not null, body text not null default '',
+  status text not null default 'New' check (status in ('New', 'Replied', 'Confirmed', 'Declined', 'Withdrawn', 'Closed')),
+  appointment_id uuid references appointments, created_at timestamptz not null default now()
+);
+create table patient_request_replies (
+  id uuid primary key default gen_random_uuid(), request_id text not null references patient_requests on delete cascade,
+  from_clinic boolean not null, author uuid references app_users, body text not null, created_at timestamptz not null default now()
+);
 create table reminder_templates (id uuid primary key default gen_random_uuid(), name text not null, body text not null);
 
 create table inventory_items (

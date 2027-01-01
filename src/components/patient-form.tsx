@@ -11,7 +11,8 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { ageOn, fmtDate, today } from "@/lib/date";
 import { cleanPhone, useZodForm, zEmailOpt, zPhone, zPhoneOpt, zText } from "@/lib/form";
 import { actions, nextPatientId, openUI, useDB } from "@/lib/store";
-import type { Patient } from "@/lib/types";
+import { bookingFor } from "@/lib/domain";
+import type { Patient, PatientRequest } from "@/lib/types";
 import { cn, resizeImage, splitList } from "@/lib/utils";
 
 const schema = z.object({
@@ -25,13 +26,13 @@ const COMMON = { allergies: ["Penicillin", "Ibuprofen", "Latex", "Sulfa drugs"],
 function Section({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return <Card className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[220px_1fr]"><div><h2 className="text-[15px] font-semibold">{title}</h2><p className="mt-1 text-[13px] text-muted">{hint}</p></div><div className="grid gap-4 sm:grid-cols-2">{children}</div></Card>;
 }
-export function PatientForm({ patient }: { patient?: Patient }) {
+export function PatientForm({ patient, request }: { patient?: Patient; request?: PatientRequest }) {
   const db = useDB();
   const router = useRouter();
   const [photo, setPhoto] = React.useState(patient?.photo);
   const p = patient;
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isDirty } } = useZodForm(schema, {
-    name: p?.name ?? "", dob: p?.dob ?? "", gender: p?.gender, phone: p?.phone ?? "", altPhone: p?.altPhone ?? "", email: p?.email ?? "", address: p?.address ?? "", city: p?.city ?? "Chennai", pincode: p?.pincode ?? "",
+    name: p?.name ?? request?.name ?? "", dob: p?.dob ?? "", gender: p?.gender, phone: p?.phone ?? request?.phone ?? "", altPhone: p?.altPhone ?? "", email: p?.email ?? request?.email ?? "", address: p?.address ?? "", city: p?.city ?? "Chennai", pincode: p?.pincode ?? "",
     allergies: p?.allergies.join(", ") ?? "", conditions: p?.conditions.join(", ") ?? "", medications: p?.medications ?? "", previousDental: p?.previousDental ?? "", medicalHistory: p?.medicalHistory ?? "", alerts: p?.alerts.join(", ") ?? "",
     emergencyName: p?.emergencyName ?? "", emergencyPhone: p?.emergencyPhone ?? "", status: p?.status ?? "New",
   });
@@ -47,11 +48,11 @@ export function PatientForm({ patient }: { patient?: Patient }) {
     // Allergies are always worth an alert, even if nobody typed one.
     for (const a of data.allergies) if (!alerts.some((x) => x.toLowerCase().includes(a.toLowerCase()))) alerts.push(`${a} allergy`);
     if (p) { actions.save("patients", { ...p, ...data, sample: p.sample && p.phone === data.phone }); toast.success("Patient details saved"); router.push(`/patients/view?id=${p.id}`); }
-    else { const { status: _s, ...rest } = data; const id = actions.addPatient(rest); toast.success(`${v.name} registered`, { description: `Patient ID ${id}` }); router.push(`/patients/view?id=${id}`); if (then) openUI({ booking: { patientId: id } }); }
+    else { const { status: _s, ...rest } = data; const id = actions.addPatient({ ...rest, ...(request?.sample && request.phone === data.phone && { sample: true }) }); if (request) actions.patch("requests", request.id, { patientId: id }); toast.success(`${v.name} registered`, { description: `Patient ID ${id}` }); router.push(`/patients/view?id=${id}`); if (then) openUI({ booking: request?.kind === "Appointment" ? bookingFor(db, request, id) : { patientId: id } }); }
   }, () => { toast.error("Some details need attention", { description: "Check the fields marked in red." }); setTimeout(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(), 50); })();
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); save(); }} className="mx-auto max-w-5xl">
-      <PageHead title={p ? "Edit patient" : "Register new patient"} sub={p ? `${p.name} · ${p.id}` : "Fields marked with * are required"} />
+      <PageHead title={p ? "Edit patient" : "Register new patient"} sub={p ? `${p.name} · ${p.id}` : request ? `From website request ${request.id}. Fields marked with * are required` : "Fields marked with * are required"} />
       <div className="space-y-5">
         <Card className="flex flex-wrap items-center gap-5 p-5 sm:p-6">
           <Avatar name={name || "New Patient"} photo={photo} size={76} />
